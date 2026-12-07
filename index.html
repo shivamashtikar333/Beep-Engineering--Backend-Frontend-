@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresher Job Feed</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#16181d;--muted:#5f6673;--line:#e2e5ea;--accent:#2457d6;--accent-t:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#1a1d23;--text:#eceef2;--muted:#9aa2b0;--line:#2a2e37;--accent:#6b93ff;--accent-t:#0b0d12}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;background:var(--bg);padding:12px 14px 10px;border-bottom:1px solid var(--line);z-index:1}
+h1{font-size:1.15rem;margin:0 0 8px}
+.controls{display:grid;gap:8px}
+input,select{width:100%;padding:12px;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px}
+#count{margin:8px 0 0;font-size:.85rem;color:var(--muted)}
+main{padding:12px 14px 32px;display:grid;gap:10px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:1rem;margin:0 0 2px}
+.co{color:var(--muted);margin:0 0 10px;font-size:.9rem}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tag{font-size:.78rem;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.apply{display:block;text-align:center;padding:11px;border-radius:10px;background:var(--accent);color:var(--accent-t);text-decoration:none;font-weight:600}
+.msg{text-align:center;color:var(--muted);padding:32px 0}
+@media (min-width:640px){.controls{grid-template-columns:1fr 1fr}header{padding:14px 24px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fresher Job Feed</h1>
+  <div class="controls">
+    <select id="city" aria-label="Filter by city"><option value="">All cities</option></select>
+    <input id="q" type="search" placeholder="Search roles, e.g. analyst" aria-label="Search roles">
+  </div>
+  <p id="count" aria-live="polite"></p>
+</header>
+<main id="list"><p class="msg">Loading jobs…</p></main>
+<script>
+// --- logic (same rules as jobfeed/feed.py) ---
+const ALIASES={"bangalore":"Bengaluru","gurgaon":"Gurugram","delhi":"New Delhi","navi mumbai":"Mumbai"};
+function normalizeCity(city){
+  const c=city.split(/\s+/).filter(Boolean).join(" ");
+  const l=c.toLowerCase();
+  return ALIASES[l]||l.replace(/(^|[^a-z])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+}
+function minYears(exp){
+  const e=exp.toLowerCase();
+  if(e.includes("fresher")||e.includes("intern"))return 0;
+  const n=e.match(/\d+/g);
+  return n?parseInt(n[0],10):null;
+}
+function isFresher(job){const y=minYears(job.experience);return y!==null&&y<=1;}
+function dedupe(jobs){
+  const seen=new Set(),out=[];
+  for(const j of jobs){
+    const k=[j.company,j.title].map(s=>s.split(/\s+/).filter(Boolean).join(" ").toLowerCase()).concat(normalizeCity(j.city).toLowerCase()).join("|");
+    if(!seen.has(k)){seen.add(k);out.push(j);}
+  }
+  return out;
+}
+function buildFeed(raw){
+  return dedupe(raw).filter(isFresher).map(j=>({...j,city:normalizeCity(j.city)}))
+    .sort((a,b)=>b.posted_on.localeCompare(a.posted_on));
+}
+// --- ui ---
+let FEED=[];
+const $=id=>document.getElementById(id);
+function fmt(d){return new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function render(){
+  const city=$("city").value,q=$("q").value.trim().toLowerCase();
+  const rows=FEED.filter(j=>(!city||j.city===city)&&(!q||j.title.toLowerCase().includes(q)));
+  $("count").textContent=rows.length+" fresher job"+(rows.length===1?"":"s");
+  const list=$("list");list.replaceChildren();
+  if(!rows.length){list.append(el("p","msg","No jobs match. Try another city or keyword."));return;}
+  for(const j of rows){
+    const c=el("article","card");
+    c.append(el("h2","",j.title),el("p","co",j.company));
+    const tags=el("div","tags");
+    [j.city,j.experience,"Posted "+fmt(j.posted_on)].forEach(t=>tags.append(el("span","tag",t)));
+    const a=el("a","apply","View job");a.href=j.url;a.target="_blank";a.rel="noopener";
+    c.append(tags,a);list.append(c);
+  }
+}
+fetch("data/jobs.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(raw=>{
+  FEED=buildFeed(raw);
+  [...new Set(FEED.map(j=>j.city))].sort().forEach(c=>{const o=el("option","",c);o.value=c;$("city").append(o);});
+  render();
+}).catch(()=>{$("list").replaceChildren(el("p","msg","Could not load data/jobs.json. Serve this folder over http (see README)."));});
+$("city").addEventListener("change",render);
+$("q").addEventListener("input",render);
+</script>
+</body>
+</html>

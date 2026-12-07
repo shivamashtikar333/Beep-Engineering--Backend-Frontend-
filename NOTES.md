@@ -1,0 +1,7 @@
+# Notes
+**What broke:** (1) `min_years` read the LAST number, so "0-2 yrs" became 2 and "1-3 years" became 3, and those freshers vanished from the feed. (2) `normalize_city` looked up aliases case-sensitively, so "Bangalore" missed. (3) `dedupe` compared raw strings, so case and city-spelling variants slipped through. (4) pytest couldn't import `jobfeed`.
+**What I changed:** `min_years` takes the first number; `normalize_city` lowercases for the alias lookup; `dedupe` keys on lowercased company + title + normalized city; added `pytest.ini` (`pythonpath = .`) instead of touching the tests.
+**Added (backend):** `search(jobs, city, role_contains, fresher_only=True)` in `jobfeed/feed.py` (cleans, filters, newest first) and a FastAPI `GET /jobs?city=&q=&fresher_only=` in `app.py`.
+**Added (frontend):** `index.html` loads and filters fresher jobs from `data/jobs.json` with a city dropdown and role search, in a mobile-first layout. It has not been deployed; this workspace has no Git remote or installed Vercel/Netlify CLI.
+**Not included:** URL-based deduplication (the same listing may have different URLs, such as tracking links); a database or authentication (unnecessary for 325 static jobs); pagination (unnecessary for the current feed size).
+**Kept as is:** all function names and the original tests.
